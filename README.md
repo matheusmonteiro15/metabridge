@@ -15,13 +15,21 @@ Open-source, cross-platform algorithmic trading bridge for **MetaTrader 5 (64-bi
 | **Expert Advisors** | `mql/` | 100% original thin EAs (`MetaBridgeEA.mq5` and `MetaBridgeEA.mq4`) sharing `MetaBridgeFFI.mqh` / `MetaBridgeCodec.mqh`. |
 | **Native Mojo 1.x Client** | `mojo/` | Pure Mojo 1.3+ client over POSIX `libc` sockets (`std.ffi.external_call`, zero Python/GIL) + native AVX2/FMA `SIMD[DType.float64, W]` market indicators directly over SoA `CopyRates` columns. |
 
-## Measured Live Benchmarks (MetaTrader 5 EXNESS, Windows 11 + WSL2)
+## Measured Live Benchmarks (Windows 11 + WSL2)
 
+Both **MetaTrader 5 (64-bit, `metabridge_x64.dll`)** and **MetaTrader 4 (32-bit, `metabridge_x86.dll`)** have been live-verified end-to-end against real Demo terminals (Exness) with both the Rust async client and the native Mojo 1.3 Linux client, including full market/pending order lifecycles, Struct-of-Arrays `CopyRates`, and real-time tick streaming:
+
+### MetaTrader 5 (64-bit, port `5555`)
 - **Rust Client (Windows native) → MT5 DLL (`mio`) fast-path**: median **`99.3 µs`** (`min 90.2 µs`)
 - **Rust Client (Windows native) → MT5 EA round-trip**: median **`858.7 µs`** (`min 255.2 µs`)
 - **Mojo 1.3 Client (WSL2 Linux) → Windows MT5 DLL fast-path**: median **`178.4 µs`** (`min 97.3 µs`)
 - **Mojo 1.3 Client (WSL2 Linux) → Windows MT5 EA round-trip**: median **`938.6 µs`** (`min 133.6 µs`)
 - **Mojo AVX2 SIMD (`4× Float64`) Bollinger(20) on 5,000 real M1 bars**: **`41.1 µs`** vs `119.7 µs` scalar LLVM (**`2.91×` speedup**)
+
+### MetaTrader 4 (32-bit, port `5556`)
+- **Rust Client (Windows native) → MT4 DLL (`mio`) fast-path**: median **`343.5 µs`** (`min 141.4 µs`)
+- **Rust Client (Windows native) → MT4 EA round-trip**: median **`473.2 µs`** burst / **`824.2 µs`** isolated (`min 223.8 µs`)
+- **Mojo 1.3 Client (WSL2 Linux) → Windows MT4**: live handshake (`build 1492`), 200 H1 SoA bars + SIMD indicators (`SMA20`, `RSI14`, `BB`), and real-time POSIX `poll()` tick streaming verified.
 
 ## Building from Source
 
@@ -60,8 +68,12 @@ cargo build --release -p metabridge-dll --target i686-pc-windows-msvc
 ### Rust (`metabridge-client`)
 
 ```powershell
-# Read-only telemetry, SoA CopyRates, and live tick stream
+# Read-only telemetry, SoA CopyRates, and live tick stream (MT5 default: 127.0.0.1:5555)
 $env:METABRIDGE_SYMBOL = "BTCUSDm"
+cargo run -p metabridge-client --example basic_mt5
+
+# Point the same client at MetaTrader 4 (default port 5556)
+$env:METABRIDGE_ADDR = "127.0.0.1:5556"
 cargo run -p metabridge-client --example basic_mt5
 
 # Latency benchmark + full order lifecycle (strictly guarded to Demo accounts only)

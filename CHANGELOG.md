@@ -2,6 +2,16 @@
 
 All notable changes to MetaBridge are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- **MT4 Expert Advisor (`MetaBridgeEA.mq4`)**:
+  - Added `RefreshRates()` and `NormalizeDouble()` on execution prices, SL, and TP across `HandleSendOrder`, `HandleModifyOrder`, and `HandleClosePosition` for stricter broker price precision compliance.
+  - Added bounded retry (`10 × 50 ms`) and `MB_EC_BUSY` error reporting in `HandleCopyRates` for MT4's asynchronous history download errors (`4066` / `4073`) when querying unopened timeframes.
+
+### Docs
+- Added live-verified MetaTrader 4 (32-bit) Rust and Mojo benchmarks and MT4 quick-start port instructions to `README.md`.
+
 ## [0.1.0] - 2026-12-19
 
 ### Added

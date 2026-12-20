@@ -254,18 +254,55 @@ void HandleCopyRates(const uint req_id)
    long     vols[];
    int      spreads[];
 
-   int c_t = CopyTime(sym, period, (int)start, (int)count, times);
-   int c_o = CopyOpen(sym, period, (int)start, (int)count, opens);
-   int c_h = CopyHigh(sym, period, (int)start, (int)count, highs);
-   int c_l = CopyLow(sym, period, (int)start, (int)count, lows);
-   int c_c = CopyClose(sym, period, (int)start, (int)count, closes);
-   int c_v = CopyTickVolume(sym, period, (int)start, (int)count, vols);
+   // MT4 downloads history for unopened timeframes asynchronously on the first
+   // Copy* call, returning 4066 (ERR_HISTORY_WILL_UPDATED) or 4073 (ERR_NO_HISTORY_DATA).
+   const int err_history_updating = 4066;
+   const int err_no_history       = 4073;
+   const int max_sync_attempts    = 10;
 
-   int n = MathMin(c_t, MathMin(c_o, MathMin(c_h, MathMin(c_l, MathMin(c_c, c_v)))));
+   int n = -1;
+   int last_err = 0;
+   for(int attempt = 0; attempt < max_sync_attempts; attempt++)
+   {
+      ResetLastError();
+      int c_t = CopyTime(sym, period, (int)start, (int)count, times);
+      if(c_t >= 0)
+      {
+         int c_o = CopyOpen(sym, period, (int)start, (int)count, opens);
+         int c_h = CopyHigh(sym, period, (int)start, (int)count, highs);
+         int c_l = CopyLow(sym, period, (int)start, (int)count, lows);
+         int c_c = CopyClose(sym, period, (int)start, (int)count, closes);
+         int c_v = CopyTickVolume(sym, period, (int)start, (int)count, vols);
+         n = MathMin(c_t, MathMin(c_o, MathMin(c_h, MathMin(c_l, MathMin(c_c, c_v)))));
+         if(n >= 0)
+            break;
+      }
+
+      last_err = GetLastError();
+      if((last_err == err_history_updating || last_err == err_no_history)
+         && attempt + 1 < max_sync_attempts
+         && !IsStopped())
+      {
+         Sleep(50);
+         RefreshRates();
+         continue;
+      }
+      break;
+   }
+
    if(n < 0)
    {
-      MB_ReplyError(req_id, MB_OP_COPY_RATES, MB_EC_INTERNAL, GetLastError(),
-                    "CopyRates failed on MT4");
+      if(last_err == err_history_updating || last_err == err_no_history)
+      {
+         MB_ReplyError(req_id, MB_OP_COPY_RATES, MB_EC_BUSY, last_err,
+                       StringFormat("MT4 history still syncing for %s (tf=%u, err=%d); retry shortly",
+                                    sym, tf_min, last_err));
+      }
+      else
+      {
+         MB_ReplyError(req_id, MB_OP_COPY_RATES, MB_EC_INTERNAL, last_err,
+                       StringFormat("CopyRates failed on MT4 (err=%d)", last_err));
+      }
       return;
    }
 
@@ -400,6 +437,8 @@ void HandleSendOrder(const uint req_id)
       return;
    }
 
+   RefreshRates();
+   int digits = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
    int cmd = OP_BUY;
    double exec_price = price;
    if(kind == MB_ORDERTYPE_MARKET)
@@ -417,8 +456,12 @@ void HandleSendOrder(const uint req_id)
       cmd = (side == MB_SIDE_BUY) ? OP_BUYSTOP : OP_SELLSTOP;
    }
 
+   exec_price = NormalizeDouble(exec_price, digits);
+   double norm_sl = (sl > 0.0) ? NormalizeDouble(sl, digits) : 0.0;
+   double norm_tp = (tp > 0.0) ? NormalizeDouble(tp, digits) : 0.0;
+
    datetime exp = (exp_msc > 0) ? (datetime)(exp_msc / 1000) : 0;
-   int ticket = OrderSend(sym, cmd, volume, exec_price, (int)dev, sl, tp, comment, (int)magic, exp, clrNONE);
+   int ticket = OrderSend(sym, cmd, volume, exec_price, (int)dev, norm_sl, norm_tp, comment, (int)magic, exp, clrNONE);
    if(ticket < 0)
    {
       int err = GetLastError();
@@ -449,9 +492,13 @@ void HandleModifyOrder(const uint req_id)
       return;
    }
 
-   double target_price = (is_pos || price <= 0.0) ? OrderOpenPrice() : price;
+   string sym = OrderSymbol();
+   int digits = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
+   double target_price = NormalizeDouble((is_pos || price <= 0.0) ? OrderOpenPrice() : price, digits);
+   double norm_sl = (sl > 0.0) ? NormalizeDouble(sl, digits) : 0.0;
+   double norm_tp = (tp > 0.0) ? NormalizeDouble(tp, digits) : 0.0;
    datetime exp = (exp_msc > 0) ? (datetime)(exp_msc / 1000) : OrderExpiration();
-   if(!OrderModify((int)ticket, target_price, sl, tp, exp, clrNONE))
+   if(!OrderModify((int)ticket, target_price, norm_sl, norm_tp, exp, clrNONE))
    {
       int err = GetLastError();
       MB_ReplyError(req_id, MB_OP_MODIFY_ORDER, MB_EC_BROKER_REJECTED, err,
@@ -477,9 +524,11 @@ void HandleClosePosition(const uint req_id)
       return;
    }
 
+   RefreshRates();
    string sym = OrderSymbol();
+   int digits = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
    double close_vol = (volume > 0.0 && volume < OrderLots()) ? volume : OrderLots();
-   double close_price = (OrderType() == OP_BUY) ? SymbolInfoDouble(sym, SYMBOL_BID) : SymbolInfoDouble(sym, SYMBOL_ASK);
+   double close_price = NormalizeDouble((OrderType() == OP_BUY) ? SymbolInfoDouble(sym, SYMBOL_BID) : SymbolInfoDouble(sym, SYMBOL_ASK), digits);
 
    if(!OrderClose((int)ticket, close_vol, close_price, (int)dev, clrNONE))
    {
