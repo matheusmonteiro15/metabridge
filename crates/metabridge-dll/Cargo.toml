@@ -1,0 +1,21 @@
+[package]
+name = "metabridge-dll"
+description = "Standalone Rust cdylib bridge for MetaTrader 5 (64-bit) and MetaTrader 4 (32-bit)"
+readme = "../../README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[lib]
+name = "metabridge_dll"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+metabridge-protocol.workspace = true
+mio.workspace = true
+crossbeam-channel.workspace = true

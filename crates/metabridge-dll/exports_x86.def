@@ -1,0 +1,16 @@
+LIBRARY metabridge_dll
+EXPORTS
+    bridge_start=_bridge_start@36
+    bridge_stop=_bridge_stop@0
+    bridge_is_running=_bridge_is_running@0
+    bridge_bound_port=_bridge_bound_port@0
+    bridge_client_count=_bridge_client_count@0
+    bridge_set_high_res_timer=_bridge_set_high_res_timer@4
+    bridge_poll_cmd=_bridge_poll_cmd@20
+    bridge_poll_cmd_wait=_bridge_poll_cmd_wait@24
+    bridge_send_reply=_bridge_send_reply@16
+    bridge_send_error=_bridge_send_error@24
+    bridge_reply_rates=_bridge_reply_rates@40
+    bridge_push_tick=_bridge_push_tick@52
+    bridge_subscriptions_version=_bridge_subscriptions_version@0
+    bridge_get_subscribed_symbols=_bridge_get_subscribed_symbols@8

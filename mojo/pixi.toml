@@ -1,0 +1,13 @@
+[workspace]
+name = "metabridge-mojo"
+version = "0.1.0"
+description = "Native Mojo 1.x client for MetaTrader 4 & 5 via MetaBridge binary protocol (no GIL, POSIX FFI + SIMD)"
+channels = ["https://conda.modular.com/max/", "conda-forge"]
+platforms = ["linux-64", "osx-arm64"]
+
+[dependencies]
+mojo = ">=1.3.0,<2"
+
+[tasks]
+test = "mojo -I . examples/test_protocol.mojo"
+basic-mt5 = "mojo -I . examples/basic_mt5.mojo"

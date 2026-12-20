@@ -1,0 +1,20 @@
+[package]
+name = "metabridge-client"
+description = "Cross-platform async Rust client for MetaTrader 4 and MetaTrader 5 via MetaBridge"
+readme = "../../README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+metabridge-protocol.workspace = true
+tokio.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+metabridge-dll.workspace = true

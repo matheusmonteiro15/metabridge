@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust-workspace:
+    name: Rust (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings -A linker_messages
+      - name: Test workspace
+        run: cargo test --workspace
+      - name: Build docs
+        run: cargo doc --workspace --no-deps
+
+  windows-dlls:
+    name: Standalone DLLs (MT5 x64 + MT4 x86)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc,i686-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+      - name: Build MT5 64-bit DLL
+        run: cargo build --release -p metabridge-dll --target x86_64-pc-windows-msvc
+      - name: Build MT4 32-bit DLL
+        run: cargo build --release -p metabridge-dll --target i686-pc-windows-msvc
+      - name: Verify MT5 x64 PE exports & standalone imports
+        shell: pwsh
+        run: ./scripts/verify_pe_exports.ps1 -DllPath target/x86_64-pc-windows-msvc/release/metabridge_dll.dll -ExpectedArch x64
+      - name: Verify MT4 x86 PE exports & standalone imports
+        shell: pwsh
+        run: ./scripts/verify_pe_exports.ps1 -DllPath target/i686-pc-windows-msvc/release/metabridge_dll.dll -ExpectedArch x86
+
+  mojo-client:
+    name: Mojo 1.x Client Tests (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: prefix-dev/setup-pixi@v0.8.1
+        with:
+          manifest-path: mojo/pixi.toml
+      - name: Run Mojo offline protocol & SIMD tests
+        working-directory: mojo
+        run: pixi run test
